@@ -26,7 +26,7 @@ library(tidyverse)
 ```
 
 ```{r}
-fieldweather 
+fieldweather <- read_csv("../Data/fieldweatherdata.csv")
 
 fieldweather
 ```
@@ -40,7 +40,11 @@ summary(fieldweather)
 
 Let's create some density plots to explore the weather data distributions.  
 ```{r}
-
+fieldweather %>%
+  pivot_longer(cols = dayl_s:vp_pa) %>%
+  ggplot (aes(x=value)) + #stating that youre interested in the values
+  geom_density() + #gets density of all values
+  facet_wrap(~name, scales = "free") #split by name (now these are the weather variables all in one column), and make free scales so theyre relavant to each weather variable not the overall density plot/all of the data
 
 ```
 
@@ -77,6 +81,8 @@ There are **two components** that we can consider when feature engineering weath
   - Every 2 months  
   - Growing season  
   - Based on crop growth stages  
+  - Temperature to calculate growing degree days
+  - Specific growth stages are more susceptible to drought, i.e. flowering. We could find a way of determining when flowering happens, and have a window around flowering (i.e. 10 days before and after)
   - Other?  
   
 2. Summarizing **function**  
@@ -111,19 +117,37 @@ fe_month <- fieldweather %>%
                 tmax.c = tmax_deg_c, 
                 tmin.c = tmin_deg_c,
                 vp.pa = vp_pa
-                ) 
+                ) %>%
   # Creating a date class variable  
-
-  # Extracting month from date  
-
-
+        mutate(date_chr = paste0(year, "/" , yday)) %>% # add column with both of these. Its still a character class object, not a date. 
+    
+        mutate(date = as.Date(date_chr, "%Y/%j")) %>% #add column called date that is a mutation of the date_chr column. Put the format that it is under right NOW, not what we want to change it to
+  # Extracting month from date
+        mutate(month = month(date)) %>% #date being the object/column that has the date information in it
+        mutate(month_abb = month(date, label = T)) #default is False, which gives you the number. But if we want the abbreviated NAME, we make it true
+  
+  
 fe_month
 ```
 
 Now, let's summarize daily weather variables based on month.  
 ```{r fe_month_sum}
-fe_month_sum 
-
+fe_month_sum <- fe_month %>%
+  group_by(year, site, month_abb, strength_gtex) %>%
+  summarise(across(.cols = c(dayl.s, #tell it what columns we want to look at
+                             srad.wm2,
+                             tmax.c,
+                             tmin.c,
+                             vp.pa
+                            ),
+                   .fns = mean, #tell it what function we want to apply
+                   .names = "mean_{.col}" #.col is  a placeholder for the above column names
+                   ), #now, we can do an across for precipitation
+            across(.cols = prcp.mm,
+                   .fns = sum,
+                   .names = "sum_{.col}")
+  ) %>%
+  ungroup()
 
 fe_month_sum
 ```
