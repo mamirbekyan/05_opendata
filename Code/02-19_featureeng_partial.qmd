@@ -157,7 +157,7 @@ fe_month_sum
 Let's check tmax.c and prcp.mm for the first site-year and month.  
 
 ```{r}
-fe_month %>%
+fe_month %>% #this is a manual way to do it compared to doing it with summarize and across above
   filter(year == 1980 & 
            site == "Altus, OK" &
            month_abb == "Jan") %>%
@@ -168,10 +168,17 @@ fe_month %>%
 Now, what if we wanted to have month as part of the column name instead?  
 
 ```{r fe_month_sum_wide}
-fe_month_sum_wide 
+fe_month_sum_wide <- fe_month_sum %>%
+  pivot_longer(mean_dayl.s:sum_prcp.mm) %>%
+  mutate(varname = paste0(name, "_", month_abb)) %>% # the 0 means it wont make a space between the names we give
+  dplyr::select(-name, -month_abb) %>%
+  pivot_wider(names_from = varname,
+              values_from = value) %>%
   # Rounding to one decimal point
-
+  mutate(across(c(3:75), ~round(., 1))) #across these columns, round .(column#) to 1 decimal. ~ is a part of the way the function understands it is going to iterate. The . is a part of the iterative component (the columns from before).
 fe_month_sum_wide  
+
+#the x variable we want to explain strength by needs to be a column. So, if we want to predict if strength is impacted by a given weather variable in a given month, we need that weather variable+month to be a specific column. This way, we would be able to look at if the average January cumulative precipitation across these years and location affects strength. 
 ```
 Notice how we are back at **698** rows.  
 
@@ -186,14 +193,45 @@ Let's make a ridge plot to visualize the distribution of one variable over month
 #install.packages("ggridges")
 library(ggridges)
 
-
+ggplot(data = fe_month_sum, #need month as a column, thats why we used the previous version
+       aes(y = month_abb,
+           x = mean_tmax.c,
+           fill = stat(x))
+       ) +
+  geom_density_ridges_gradient(scale = 3, #multiplies by 3 so theyre taller
+                               rel_min_height = 0.01 #cuts the tails
+                               ) +
+  scale_fill_viridis_c(option = "C",
+                       alpha = 0.8) + #changes the fill argument from above. option C is "magma" where lower values are blue and higher values are orange. 
+  theme(legend.position = "none") + #take the legend out, bc its redundant
+  labs(x = "Monthly Average Max Temperature",
+       y = "Month")
+#each density plot here is the distribution across all site-years (698 points). There is a shift and back from Jan to Dec
 ```
 
 Now let's do that for all variables.  
 ```{r}
-finalplots 
+finalplots <- fe_month_sum %>%
+  pivot_longer(mean_dayl.s:sum_prcp.mm) %>%
+  group_by(name) %>%
+  nest() %>%
+  mutate(plot = map2(data, name,
+                     ~ggplot(data = .x, 
+       aes(y = month_abb,
+           x = value,
+           fill = stat(x))
+       ) +
+  geom_density_ridges_gradient(scale = 3, 
+                               rel_min_height = 0.01
+                               ) +
+  scale_fill_viridis_c(option = "C",
+                       alpha = 0.8) + 
+  theme(legend.position = "none") + 
+  labs(x = .y,
+       y = "Month")))
   
-  
+finalplots
+finalplots$plot
 ```
 
 ```{r}
